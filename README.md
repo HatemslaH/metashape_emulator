@@ -119,7 +119,7 @@ curl.exe -s -X POST http://127.0.0.1:8787/api/v1/jobs/<job_id>/cancel
 
 Значения `quality`: `lowest`, `low`, `medium`, `high`, `ultra`.
 
-## Протокол Python worker (для 3D-специалиста)
+## Протокол Python worker
 
 Rust запускает:
 
