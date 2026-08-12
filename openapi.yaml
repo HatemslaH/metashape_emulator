@@ -1,0 +1,347 @@
+openapi: 3.0.3
+info:
+  title: Metashape Emulator API
+  description: |
+    HTTP API for starting photogrammetry jobs, cancelling them, and polling progress.
+    The same worker pipeline is used by the desktop UI.
+  version: 0.1.0
+
+servers:
+  - url: http://127.0.0.1:8787
+    description: Local default (override via settings.api_port)
+
+tags:
+  - name: jobs
+    description: 3D model generation jobs
+  - name: meta
+    description: Health and documentation
+
+paths:
+  /health:
+    get:
+      tags: [meta]
+      summary: Liveness probe
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /openapi.yaml:
+    get:
+      tags: [meta]
+      summary: OpenAPI document
+      operationId: getOpenApi
+      responses:
+        "200":
+          description: OpenAPI 3 YAML
+          content:
+            application/yaml:
+              schema:
+                type: string
+
+  /docs:
+    get:
+      tags: [meta]
+      summary: Swagger UI
+      operationId: getSwaggerUi
+      responses:
+        "200":
+          description: HTML page with Swagger UI
+          content:
+            text/html:
+              schema:
+                type: string
+
+  /api/v1/jobs:
+    get:
+      tags: [jobs]
+      summary: List all known jobs with status and progress
+      description: |
+        Returns every job currently tracked in memory (running and finished in this session),
+        without full log buffers. Use GET /api/v1/jobs/{job_id} for detailed logs.
+      operationId: listJobs
+      responses:
+        "200":
+          description: Job list
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListJobsResponse"
+    post:
+      tags: [jobs]
+      summary: Start a new 3D model job
+      operationId: startJob
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartJobRequest"
+            example:
+              input_dir: "C:\\Work\\DST\\metashape_emulator\\good"
+              output: "C:\\Work\\DST\\metashape_emulator\\out\\model.obj"
+              quality: medium
+              filter_mode: mild
+              use_gpu: true
+              cpu_enable: false
+      responses:
+        "202":
+          description: Job accepted and started
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StartJobResponse"
+        "400":
+          description: Invalid request (missing photos, bad paths, etc.)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Another job is already running (single-flight)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/jobs/{job_id}:
+    get:
+      tags: [jobs]
+      summary: Get full job status (includes recent log lines)
+      operationId: getJob
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: Current job snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/JobStatus"
+        "404":
+          description: Unknown job id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/jobs/{job_id}/progress:
+    get:
+      tags: [jobs]
+      summary: Lightweight progress poll
+      description: |
+        Prefer this endpoint for frequent polling. Returns overall progress 0..100
+        and the current stage name without the full log buffer.
+      operationId: getJobProgress
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: Progress snapshot
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProgressResponse"
+        "404":
+          description: Unknown job id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/jobs/{job_id}/cancel:
+    post:
+      tags: [jobs]
+      summary: Cancel a running job
+      description: |
+        Sends a cancellation signal and kills the Metashape child process.
+        Idempotent if the job is already finished/cancelled.
+      operationId: cancelJob
+      parameters:
+        - $ref: "#/components/parameters/JobId"
+      responses:
+        "200":
+          description: Cancel accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CancelJobResponse"
+        "404":
+          description: Unknown job id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+components:
+  parameters:
+    JobId:
+      name: job_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Job identifier returned by POST /api/v1/jobs
+
+  schemas:
+    Quality:
+      type: string
+      enum: [lowest, low, medium, high, ultra]
+      default: medium
+
+    FilterMode:
+      type: string
+      enum: [none, mild, moderate, aggressive]
+      default: mild
+
+    JobState:
+      type: string
+      enum: [queued, running, succeeded, failed, cancelled, cancelling]
+
+    StartJobRequest:
+      type: object
+      required: [input_dir, output]
+      properties:
+        input_dir:
+          type: string
+          description: Folder with input photos
+        output:
+          type: string
+          description: Output model file path or directory
+        quality:
+          $ref: "#/components/schemas/Quality"
+        filter_mode:
+          $ref: "#/components/schemas/FilterMode"
+        use_gpu:
+          type: boolean
+          default: true
+        cpu_enable:
+          type: boolean
+          default: false
+          description: Allow CPU alongside GPU
+
+    StartJobResponse:
+      type: object
+      required: [job_id, status]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/JobState"
+        photo_count:
+          type: integer
+          minimum: 1
+
+    ListJobsResponse:
+      type: object
+      required: [jobs]
+      properties:
+        jobs:
+          type: array
+          items:
+            $ref: "#/components/schemas/JobProgressSummary"
+
+    JobProgressSummary:
+      type: object
+      required: [job_id, status, progress, stage, photo_count]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/JobState"
+        progress:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 100
+        stage:
+          type: string
+        photo_count:
+          type: integer
+        result_path:
+          type: string
+          nullable: true
+        error:
+          type: string
+          nullable: true
+
+    ProgressResponse:
+      type: object
+      required: [job_id, status, progress, stage]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/JobState"
+        progress:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 100
+          description: Overall pipeline progress (not per-step)
+        stage:
+          type: string
+          description: Human-readable current stage
+
+    JobStatus:
+      type: object
+      required: [job_id, status, progress, stage, log]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/JobState"
+        progress:
+          type: number
+          format: float
+          minimum: 0
+          maximum: 100
+        stage:
+          type: string
+        log:
+          type: array
+          items:
+            type: string
+          description: Recent protocol / diagnostic lines
+        result_path:
+          type: string
+          nullable: true
+        error:
+          type: string
+          nullable: true
+        photo_count:
+          type: integer
+
+    CancelJobResponse:
+      type: object
+      required: [job_id, status]
+      properties:
+        job_id:
+          type: string
+          format: uuid
+        status:
+          $ref: "#/components/schemas/JobState"
+
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: ok
+
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
