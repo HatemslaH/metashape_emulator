@@ -1,7 +1,9 @@
 mod api;
 mod job_manager;
+mod library;
 mod metashape_worker;
 mod photos;
+mod preview;
 mod settings;
 mod ui;
 
@@ -37,9 +39,13 @@ fn main() -> eframe::Result<()> {
 
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([720.0, 640.0])
-            .with_min_inner_size([560.0, 520.0])
+            .with_inner_size([760.0, 820.0])
+            .with_min_inner_size([600.0, 640.0])
             .with_title("Metashape Emulator"),
+        depth_buffer: 24,
+        stencil_buffer: 0,
+        multisampling: 4,
+        renderer: eframe::Renderer::Glow,
         ..Default::default()
     };
 

@@ -53,6 +53,16 @@ impl QualityPreset {
         }
     }
 
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Lowest => "lowest",
+            Self::Low => "low",
+            Self::Medium => "medium",
+            Self::High => "high",
+            Self::Ultra => "ultra",
+        }
+    }
+
     pub fn params(self) -> (u32, u32, u32) {
         match self {
             Self::Lowest => (8, 16, 20_000),

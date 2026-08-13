@@ -7,10 +7,11 @@ use serde::Serialize;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use crate::library::allocate_unique_model_path;
 use crate::metashape_worker::{
     CANCELLED_MSG, FilterMode, JobConfig, QualityPreset, WorkerEvent, create_3d_model_with_config,
 };
-use crate::photos::{list_images_in_dir, resolve_output_path};
+use crate::photos::list_images_in_dir;
 
 const MAX_LOG_LINES: usize = 500;
 
@@ -90,7 +91,7 @@ impl JobManager {
     pub fn start(&self, params: StartParams) -> Result<Uuid, String> {
         let photos = list_images_in_dir(std::path::Path::new(&params.input_dir))?;
         let photo_count = photos.len();
-        let output = resolve_output_path(&params.output);
+        let output = allocate_unique_model_path(&params.output, params.quality);
         let config = JobConfig::from_preset(
             photos
                 .into_iter()

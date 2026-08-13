@@ -15,6 +15,8 @@ pub struct AppSettings {
     pub use_gpu: bool,
     pub cpu_enable: bool,
     pub api_port: u16,
+    #[serde(default)]
+    pub models: Vec<crate::library::ModelEntry>,
 }
 
 impl Default for AppSettings {
@@ -27,6 +29,7 @@ impl Default for AppSettings {
             use_gpu: true,
             cpu_enable: false,
             api_port: 8787,
+            models: Vec::new(),
         }
     }
 }
@@ -44,10 +47,13 @@ impl AppSettings {
 
     pub fn load() -> Self {
         let path = Self::path();
-        match std::fs::read_to_string(&path) {
+        let mut settings = match std::fs::read_to_string(&path) {
             Ok(text) => serde_json::from_str(&text).unwrap_or_default(),
             Err(_) => Self::default(),
-        }
+        };
+        crate::library::prune_missing(&mut settings.models);
+        crate::library::discover_into(&mut settings.models, &settings.output_path);
+        settings
     }
 
     pub fn save(&self) -> Result<(), String> {

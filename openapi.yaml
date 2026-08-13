@@ -83,7 +83,7 @@ paths:
               $ref: "#/components/schemas/StartJobRequest"
             example:
               input_dir: "C:\\Work\\DST\\metashape_emulator\\good"
-              output: "C:\\Work\\DST\\metashape_emulator\\out\\model.obj"
+              output: "C:\\Work\\DST\\metashape_emulator\\out"
               quality: medium
               filter_mode: mild
               use_gpu: true
@@ -212,7 +212,9 @@ components:
           description: Folder with input photos
         output:
           type: string
-          description: Output model file path or directory
+          description: |
+            Library folder for models. Each job writes a unique subdirectory
+            `model_YYYYMMDD_HHMMSS_{quality}/model.obj` and never overwrites previous results.
         quality:
           $ref: "#/components/schemas/Quality"
         filter_mode:

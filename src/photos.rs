@@ -23,19 +23,20 @@ pub fn list_images_in_dir(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(matches)
 }
 
-pub fn resolve_output_path(arg: &str) -> PathBuf {
-    let path = PathBuf::from(arg);
+pub fn library_dir(arg: &str) -> PathBuf {
+    let path = PathBuf::from(arg.trim());
+    if path.as_os_str().is_empty() {
+        return PathBuf::from("out");
+    }
     let looks_like_dir =
         arg.ends_with('/') || arg.ends_with('\\') || path.is_dir() || path.extension().is_none();
-
     if looks_like_dir {
-        let _ = std::fs::create_dir_all(&path);
-        path.join("model.obj")
-    } else {
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
         path
+    } else {
+        path.parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .map(Path::to_path_buf)
+            .unwrap_or_else(|| PathBuf::from("."))
     }
 }
 
